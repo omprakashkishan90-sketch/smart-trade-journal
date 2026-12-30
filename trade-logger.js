@@ -183,6 +183,27 @@ window.confirmAndSaveTrade = async function() {
     const emotionValue = document.getElementById('trade-emotion').value;
     const exitPriceValue = document.getElementById('trade-exit-price').value || "";
     const exitReasonValue = document.getElementById('trade-exit-reason').value || "";
+    const lotSizeValue = document.getElementById('trade-lotsize').value || "0.01";
+    const entryValue = document.getElementById('trade-entry').value || "";
+    const amountNum = parseFloat(plValue);
+
+    const rawPipsText = document.getElementById('trade-pips')?.value || "";
+    let pipsNum = parseFloat(String(rawPipsText).replace(/[^0-9.-]/g, ""));
+    if (!Number.isFinite(pipsNum) || pipsNum === 0) {
+        const entryNum = parseFloat(entryValue);
+        const exitNum = parseFloat(exitPriceValue);
+        if (Number.isFinite(entryNum) && Number.isFinite(exitNum) && entryNum > 0 && exitNum > 0) {
+            const diff = directionValue === 'sell' ? (entryNum - exitNum) : (exitNum - entryNum);
+            const pipSize = assetValue.toUpperCase().includes('XAU') || assetValue.toUpperCase().includes('JPY') ? 0.1 : 0.0001;
+            pipsNum = diff / pipSize;
+        } else {
+            const lotNum = parseFloat(lotSizeValue) || 0.01;
+            const pipPerLot = assetValue.toUpperCase().includes('XAU') ? 100 : 10;
+            pipsNum = amountNum / (lotNum * pipPerLot);
+        }
+    } else if (amountNum < 0 && pipsNum > 0) {
+        pipsNum = -pipsNum;
+    }
 
     try {
         window.showToast("Saving Execution... ⏳");
@@ -190,13 +211,14 @@ window.confirmAndSaveTrade = async function() {
         await addDoc(collection(db, "trades"), {
             userEmail: currentLoggedInUser,
             accountId: currentUserProfile.activeAccountId || "main",
-            amount: parseFloat(plValue),
+            amount: amountNum,
+            pips: Number(pipsNum.toFixed(1)),
             asset: assetValue,
             strategy: document.getElementById('strategy-dropdown').value,
             direction: directionValue,
             emotion: emotionValue,
-            lotSize: document.getElementById('trade-lotsize').value,
-            entry: document.getElementById('trade-entry').value,
+            lotSize: lotSizeValue,
+            entry: entryValue,
             sl: document.getElementById('trade-sl').value,
             tp: document.getElementById('trade-tp').value,
             exitPrice: exitPriceValue,
