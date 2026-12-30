@@ -32,13 +32,38 @@ function getTimeframeStartDate(timeframe, now = new Date()) {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     if (timeframe === 'week') {
         const day = today.getDay();
-        const diff = today.getDate() - day + (day === 0 ? -6 : 1); // Monday start
+        const diff = today.getDate() - day + (day === 0 ? -6 : 1);
         return new Date(today.getFullYear(), today.getMonth(), diff, 0, 0, 0, 0);
     }
     if (timeframe === 'month') {
         return new Date(today.getFullYear(), today.getMonth(), 1, 0, 0, 0, 0);
     }
     return null;
+}
+
+function extractTradePips(t) {
+    if (t.pips !== undefined && t.pips !== null && String(t.pips).trim() !== "") {
+        const parsed = parseFloat(String(t.pips).replace(/[^0-9.-]/g, ""));
+        if (Number.isFinite(parsed)) return parsed;
+    }
+
+    const entry = parseFloat(t.entry);
+    const exitPrice = parseFloat(t.exitPrice);
+    if (Number.isFinite(entry) && Number.isFinite(exitPrice) && entry > 0 && exitPrice > 0) {
+        const diff = t.direction === 'sell' ? (entry - exitPrice) : (exitPrice - entry);
+        const asset = String(t.asset || 'XAUUSD').toUpperCase();
+        const pipSize = asset.includes('XAU') || asset.includes('JPY') ? 0.1 : 0.0001;
+        return diff / pipSize;
+    }
+
+    const amt = parseFloat(t.amount || 0);
+    const lot = parseFloat(t.lotSize || 0.01);
+    if (Number.isFinite(amt) && lot > 0) {
+        const asset = String(t.asset || 'XAUUSD').toUpperCase();
+        const pipPerLot = asset.includes('XAU') ? 100 : 10;
+        return amt / (lot * pipPerLot);
+    }
+    return 0;
 }
 
 window.loadDashboardData = async function() {
@@ -95,6 +120,7 @@ window.loadUserDataFromFirebase = async function() {
         let validTradesForWinRate = 0;
         let wins = 0;
         let netPl = 0;
+        let totalPips = 0;
         let totalLoggedTrades = 0;
         let strategyStats = {};
         let dayStats = {
@@ -136,7 +162,6 @@ window.loadUserDataFromFirebase = async function() {
                 const amt = parseFloat(t.amount || 0);
                 const isBreakEven = (amt >= -1.00 && amt <= 1.00);
 
-                // Calendar event for active account trade
                 let bgColor = '#64748b';
                 let borderColor = '#475569';
                 let prefix = (amt >= 0 ? '+$' : '-$');
@@ -156,7 +181,6 @@ window.loadUserDataFromFirebase = async function() {
                     });
                 }
 
-                // Filter for dashboard metrics
                 const matchesTimeframe =
                     timeframe === 'overall' ||
                     (normalizedDate && timeframeStart && normalizedDate >= timeframeStart && normalizedDate <= todayStart);
@@ -165,6 +189,7 @@ window.loadUserDataFromFirebase = async function() {
                     filteredTrades.push(t);
                     totalLoggedTrades++;
                     netPl += amt;
+                    totalPips += extractTradePips(t);
 
                     if (!isBreakEven) {
                         validTradesForWinRate++;
@@ -193,7 +218,6 @@ window.loadUserDataFromFirebase = async function() {
             }
         });
 
-        // No Trading Days calculation (excludes weekends, respects timeframe)
         let noTradeDates = [];
         let rangeStart = timeframeStart;
 
@@ -313,11 +337,17 @@ window.loadUserDataFromFirebase = async function() {
         const bestDayEl = document.getElementById('ai-best-day');
         const worstDayEl = document.getElementById('ai-worst-day');
         const biggestWinEl = document.getElementById('ai-biggest-win');
+        const totalPipsEl = document.getElementById('ai-total-pips');
 
         if (bestStratEl) bestStratEl.innerText = maxStratPL > 0 ? bestStrategy : "-";
         if (bestDayEl) bestDayEl.innerText = maxDayPL > 0 ? bestDay : "-";
         if (worstDayEl) worstDayEl.innerText = minDayPL < 0 ? worstDay : "-";
         if (biggestWinEl) biggestWinEl.innerText = biggestWinAmt > 0 ? "+$" + biggestWinAmt.toFixed(2) : "$0.00";
+        if (totalPipsEl) {
+            const sign = totalPips >= 0 ? "+" : "-";
+            totalPipsEl.innerText = `${sign}${Math.abs(totalPips).toFixed(1)}`;
+            totalPipsEl.className = "text-base font-black truncate " + (totalPips >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400");
+        }
 
         const recentContainer = document.getElementById('dash-recent-trades');
         if (!recentContainer) return;
