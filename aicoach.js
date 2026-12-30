@@ -20,7 +20,7 @@ window.saveApiKey = function() {
         GROQ_API_KEY = keyInput;
         if (keyInputEl) keyInputEl.value = "";
         document.getElementById("api-setup-box")?.classList.add("hidden");
-        window.showToast("Groq API Key saved securely!");
+        window.showToast("Aris 2.1 Groq API Key saved.");
     } else {
         window.showToast("Please enter a valid Groq key", "error");
     }
@@ -33,6 +33,11 @@ window.addEventListener("DOMContentLoaded", () => {
     }
 });
 
+function isCasualGreeting(text) {
+    const cleaned = String(text || "").trim().toLowerCase();
+    return /^(hi|hello|hey|yo|sup|gm|gn|ping|test|aris|aris 2\.1)[!.?]*$/.test(cleaned);
+}
+
 function buildVaultContext(username) {
     const currentEq = document.getElementById("dash-equity")?.innerText || "$0.00";
     const winR = document.getElementById("dash-winrate-text")?.innerText || "0%";
@@ -43,7 +48,6 @@ function buildVaultContext(username) {
     const strategies = typeof window.getStrategiesCache === "function" ? window.getStrategiesCache() : [];
     const userEmail = typeof window.getCurrentUser === "function" ? window.getCurrentUser() : "guest";
 
-    // Mistakes breakdown
     let mistakes = [];
     try {
         const raw = localStorage.getItem(`tv_mistakes_${userEmail}`);
@@ -53,69 +57,42 @@ function buildVaultContext(username) {
         // Ignore storage parse error
     }
 
-    const mistakeCounts = {};
-    mistakes.forEach((m) => {
-        const tag = m.type || "Other";
-        mistakeCounts[tag] = (mistakeCounts[tag] || 0) + 1;
-    });
-
-    // Trade analytics
     let netPl = 0;
-    let wins = 0;
-    let losses = 0;
-    let ctc = 0;
     const emotionStats = {};
     const stratStats = {};
-    const assetStats = {};
 
     trades.forEach((t) => {
         const amt = parseFloat(t.amount || 0);
         netPl += amt;
-        if (amt > 1) wins++;
-        else if (amt < -1) losses++;
-        else ctc++;
-
         const emo = t.emotion || "Neutral";
         emotionStats[emo] = (emotionStats[emo] || 0) + amt;
-
         const strat = t.strategy || "Manual";
         stratStats[strat] = (stratStats[strat] || 0) + amt;
-
-        const asset = t.asset || "XAUUSD";
-        assetStats[asset] = (assetStats[asset] || 0) + amt;
     });
 
     const recentTrades = [...trades]
-        .slice(-10)
+        .slice(-8)
         .reverse()
-        .map((t) => `${t.date || "-"} | ${t.asset || "XAUUSD"} | ${String(t.direction || "buy").toUpperCase()} | $${parseFloat(t.amount || 0).toFixed(2)} | ${t.pips ?? "-"}p | ${t.emotion || "Neutral"} | ${t.strategy || "-"}`)
-        .join("\n");
+        .map((t) => `${t.date || "-"} | ${t.asset || "XAUUSD"} | ${String(t.direction || "buy").toUpperCase()} | $${parseFloat(t.amount || 0).toFixed(2)} | ${t.emotion || "Neutral"}`)
+        .join("; ");
 
     const stratList = strategies.map((s) => s.name).filter(Boolean).join(", ") || "Price Action / 15m zones";
-    const recentMistakes = mistakes
-        .slice(0, 8)
-        .map((m) => `${m.date || "-"} [${m.type || "Mistake"}]: ${m.note || ""}`)
-        .join("\n");
 
-    return `
-TRADER: ${username}
-ACTIVE SNAPSHOT: Equity ${currentEq}, WinRate ${winR}, Executions ${totalT}, TotalPips ${totalPips}, NetPL $${netPl.toFixed(2)}
-OUTCOMES: Wins ${wins}, Losses ${losses}, Breakeven/CTC ${ctc}
-STRATEGIES: ${stratList}
-P/L BY EMOTION: ${JSON.stringify(emotionStats)}
-P/L BY STRATEGY: ${JSON.stringify(stratStats)}
-P/L BY ASSET: ${JSON.stringify(assetStats)}
-LOGGED MISTAKES COUNT (${mistakes.length}): ${JSON.stringify(mistakeCounts)}
-RECENT MISTAKES:
-${recentMistakes || "None logged."}
-RECENT 10 TRADES:
-${recentTrades || "No trades yet."}
-`.trim();
+    return `Trader: ${username} | Equity: ${currentEq} | NetPL: $${netPl.toFixed(2)} | WinRate: ${winR} | Trades: ${totalT} | Pips: ${totalPips} | Mistakes: ${mistakes.length} | Strategies: ${stratList} | Emotions: ${JSON.stringify(emotionStats)} | StratPL: ${JSON.stringify(stratStats)} | Recent: ${recentTrades || "none"}`;
+}
+
+function cleanReplyText(raw) {
+    return String(raw || "")
+        .replace(/^#{1,6}\s*/gm, "")
+        .replace(/^\|?[-:\s|]+\|?$/gm, "")
+        .replace(/^\s*---+\s*$/gm, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
 }
 
 function appendUserBubble(chatBox, text) {
     const wrap = document.createElement("div");
-    wrap.className = "bg-blue-600 text-white p-5 rounded-3xl rounded-tr-none self-end max-w-[85%] shadow-md";
+    wrap.className = "bg-blue-600 text-white p-4 rounded-3xl rounded-tr-none self-end max-w-[85%] shadow-md";
     const p = document.createElement("p");
     p.className = "text-sm font-semibold whitespace-pre-wrap";
     p.textContent = text;
@@ -127,13 +104,13 @@ function appendUserBubble(chatBox, text) {
 function appendCoachBubble(chatBox, text, isError = false) {
     const wrap = document.createElement("div");
     wrap.className = isError
-        ? "bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 p-5 rounded-3xl rounded-tl-none self-start max-w-[85%] shadow-sm"
-        : "bg-slate-50 dark:bg-slate-800 p-5 rounded-3xl rounded-tl-none self-start max-w-[85%] border border-slate-100 dark:border-slate-700 shadow-sm";
+        ? "bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 p-4 rounded-3xl rounded-tl-none self-start max-w-[85%] shadow-sm"
+        : "bg-slate-50 dark:bg-slate-800 p-4 rounded-3xl rounded-tl-none self-start max-w-[85%] border border-slate-100 dark:border-slate-700 shadow-sm";
 
     const p = document.createElement("p");
     p.className = isError
         ? "text-sm font-bold whitespace-pre-wrap"
-        : "text-sm font-semibold text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap";
+        : "text-sm font-medium text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap";
 
     if (isError) {
         p.textContent = text;
@@ -142,7 +119,7 @@ function appendCoachBubble(chatBox, text, isError = false) {
         parts.forEach((part) => {
             if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
                 const strong = document.createElement("strong");
-                strong.className = "text-blue-500 dark:text-blue-400";
+                strong.className = "text-blue-600 dark:text-blue-400";
                 strong.textContent = part.slice(2, -2);
                 p.appendChild(strong);
             } else {
@@ -168,7 +145,7 @@ async function callGroqWithFallback(systemPrompt, userText) {
             },
             body: JSON.stringify({
                 model,
-                temperature: 0.4,
+                temperature: 0.45,
                 messages: [
                     { role: "system", content: systemPrompt },
                     { role: "user", content: userText }
@@ -178,7 +155,7 @@ async function callGroqWithFallback(systemPrompt, userText) {
 
         const data = await response.json();
         if (response.ok && data?.choices?.[0]?.message?.content) {
-            return data.choices[0].message.content.trim();
+            return cleanReplyText(data.choices[0].message.content);
         }
 
         lastError = data?.error?.message || `HTTP ${response.status}`;
@@ -207,7 +184,7 @@ window.sendAiMessage = async function() {
 
     const currentUserProfile = typeof window.getUserProfile === "function"
         ? window.getUserProfile()
-        : { username: "Trader" };
+        : { username: "Arjun" };
 
     appendUserBubble(chatBox, userText);
     inputEl.value = "";
@@ -215,13 +192,17 @@ window.sendAiMessage = async function() {
     const thinkingId = "thinking-" + Date.now();
     const thinkingWrap = document.createElement("div");
     thinkingWrap.id = thinkingId;
-    thinkingWrap.className = "bg-slate-50 dark:bg-slate-800 p-5 rounded-3xl rounded-tl-none self-start max-w-[85%] border border-slate-100 dark:border-slate-700";
-    thinkingWrap.innerHTML = `<p class="text-sm font-bold text-slate-400 animate-pulse">Analyzing full vault data...</p>`;
+    thinkingWrap.className = "bg-slate-50 dark:bg-slate-800 p-4 rounded-3xl rounded-tl-none self-start max-w-[85%] border border-slate-100 dark:border-slate-700";
+    thinkingWrap.innerHTML = `<p class="text-xs font-bold text-slate-400 animate-pulse">Aris 2.1...</p>`;
     chatBox.appendChild(thinkingWrap);
     chatBox.scrollTop = chatBox.scrollHeight;
 
-    const vaultContext = buildVaultContext(currentUserProfile.username || "Trader");
-    const systemPrompt = `You are an elite, direct Forex & XAUUSD trading coach inside Trade Vault Pro. Analyze the trader's real vault data accurately using the numbers below. Keep answers sharp, practical, and concise with **bold** key takeaways.\n\n${vaultContext}`;
+    const vaultContext = buildVaultContext(currentUserProfile.username || "Arjun");
+    const casual = isCasualGreeting(userText);
+
+    const systemPrompt = casual
+        ? `You are Aris 2.1, a calm, direct work-friend and trading partner (like a grounded Claude colleague—no overly bubbly hype, no emojis spam). Reply in 1 short sentence. Only share vault stats if asked.`
+        : `You are Aris 2.1, a sharp, grounded work-friend and trading partner inside Trade Vault Pro (like a direct Claude colleague—not overly chatty or sycophantic). Answer exactly what is asked in 2-5 short lines or tight bullets. Never use markdown tables or # headings. Use vault data only when relevant to the question.\n\nVault context (for reference only): ${vaultContext}`;
 
     try {
         const aiText = await callGroqWithFallback(systemPrompt, userText);
@@ -229,7 +210,7 @@ window.sendAiMessage = async function() {
         appendCoachBubble(chatBox, aiText, false);
     } catch (e) {
         document.getElementById(thinkingId)?.remove();
-        appendCoachBubble(chatBox, `Groq API Connection Error: ${e.message}`, true);
+        appendCoachBubble(chatBox, `Aris 2.1 connection error: ${e.message}`, true);
     }
 };
 
