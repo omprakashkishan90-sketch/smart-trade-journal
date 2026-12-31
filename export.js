@@ -59,7 +59,7 @@ window.openTradeReport = function(trade) {
     const flexPl = document.getElementById('flex-pl');
 
     flexPl.innerText = (plAmt >= 0 ? '+$' : '-$') + Math.abs(plAmt).toFixed(2);
-    flexPl.className = "text-[140px] leading-none font-black tracking-tighter " + (plAmt >= 0 ? "text-emerald-400 drop-shadow-[0_0_40px_rgba(52,211,153,0.3)]" : "text-rose-400 drop-shadow-[0_0_40px_rgba(251,113,133,0.3)]");
+    flexPl.className = "text-[140px] leading-none font-black tracking-tighter " + (plAmt >= 0 ? "text-emerald-400" : "text-rose-400");
 
     document.getElementById('flex-direction').innerText = isBuy ? 'BUY' : 'SELL';
     document.getElementById('flex-direction').className = "text-4xl font-black " + (isBuy ? 'text-emerald-400' : 'text-rose-400');
@@ -141,7 +141,7 @@ window.downloadReportImage = function() {
         scale: 2,
         width: 720,
         windowWidth: 1200,
-        backgroundColor: null,
+        backgroundColor: isDark ? '#1f2937' : '#ffffff',
         useCORS: true,
         logging: false,
         onclone: (clonedDoc) => {
@@ -150,8 +150,8 @@ window.downloadReportImage = function() {
 
             const stage = clonedDoc.createElement('div');
             stage.style.width = '720px';
-            stage.style.padding = '16px';
-            stage.style.background = 'transparent';
+            stage.style.padding = '0';
+            stage.style.background = isDark ? '#1f2937' : '#ffffff';
             stage.style.boxSizing = 'border-box';
 
             clonedReport.parentNode.insertBefore(stage, clonedReport);
@@ -161,7 +161,8 @@ window.downloadReportImage = function() {
             clonedReport.style.maxWidth = '100%';
             clonedReport.style.margin = '0';
             clonedReport.style.padding = '28px';
-            clonedReport.style.borderRadius = '28px';
+            clonedReport.style.borderRadius = '24px';
+            clonedReport.style.border = 'none';
             clonedReport.style.boxShadow = 'none';
             clonedReport.style.backgroundColor = isDark ? '#1f2937' : '#ffffff';
 
@@ -270,10 +271,12 @@ window.generateFlexCard = function() {
             onclone: (clonedDoc) => {
                 const clonedCard = clonedDoc.getElementById('capture-flex-card');
                 if (!clonedCard) return;
-                clonedCard.querySelectorAll('.blur-\\[150px\\], .mix-blend-screen').forEach((el) => {
-                    el.style.filter = 'none';
-                    el.style.mixBlendMode = 'normal';
-                    el.style.opacity = '0.12';
+
+                clonedCard.style.backgroundImage = 'linear-gradient(135deg, #090d16 0%, #111827 55%, #0f172a 100%)';
+                clonedCard.style.backgroundColor = '#090d16';
+
+                clonedCard.querySelectorAll('div.rounded-full').forEach((el) => {
+                    el.style.display = 'none';
                 });
             }
         }).then((canvas) => {
