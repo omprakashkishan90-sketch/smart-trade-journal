@@ -59,7 +59,7 @@ window.openTradeReport = function(trade) {
     const flexPl = document.getElementById('flex-pl');
 
     flexPl.innerText = (plAmt >= 0 ? '+$' : '-$') + Math.abs(plAmt).toFixed(2);
-    flexPl.className = "text-[140px] leading-none font-black tracking-tighter " + (plAmt >= 0 ? "text-emerald-400" : "text-rose-400");
+    flexPl.className = "text-[140px] leading-none font-black tracking-tighter " + (plAmt >= 0 ? "text-emerald-400 drop-shadow-[0_0_40px_rgba(52,211,153,0.3)]" : "text-rose-400 drop-shadow-[0_0_40px_rgba(251,113,133,0.3)]");
 
     document.getElementById('flex-direction').innerText = isBuy ? 'BUY' : 'SELL';
     document.getElementById('flex-direction').className = "text-4xl font-black " + (isBuy ? 'text-emerald-400' : 'text-rose-400');
@@ -218,7 +218,28 @@ window.downloadReportImage = function() {
     });
 };
 
-window.generateFlexCard = function() {
+async function resolveSafeAvatarSrc(rawSrc) {
+    const fallback = "https://api.dicebear.com/7.x/avataaars/svg?seed=trader";
+    const src = (rawSrc || "").trim();
+    if (!src) return fallback;
+    if (src.startsWith("data:image/")) return src;
+
+    try {
+        const res = await fetch(src, { mode: "cors" });
+        if (!res.ok) return src;
+        const blob = await res.blob();
+        return await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : src);
+            reader.onerror = () => resolve(src);
+            reader.readAsDataURL(blob);
+        });
+    } catch {
+        return src;
+    }
+}
+
+window.generateFlexCard = async function() {
     const flexCard = document.getElementById('capture-flex-card');
     const container = document.getElementById('flex-card-container');
     if (!flexCard || !container) return;
@@ -227,13 +248,21 @@ window.generateFlexCard = function() {
         ? window.getUserProfile()
         : { pfp: "", username: "Trader" };
 
+    const headerAvatarSrc = document.getElementById('header-avatar-img')?.src || "";
+    const rawAvatarSrc = currentUserProfile.pfp || headerAvatarSrc || "https://api.dicebear.com/7.x/avataaars/svg?seed=trader";
+
     const flexAvatar = document.getElementById('flex-avatar');
     const flexUsername = document.getElementById('flex-username');
     const flexStrategy = document.getElementById('flex-strategy');
 
     if (flexAvatar) {
         flexAvatar.crossOrigin = "anonymous";
-        flexAvatar.src = currentUserProfile.pfp || "https://api.dicebear.com/7.x/avataaars/svg?seed=trader";
+        flexAvatar.style.width = "96px";
+        flexAvatar.style.height = "96px";
+        flexAvatar.style.objectFit = "cover";
+        flexAvatar.style.objectPosition = "center";
+        flexAvatar.style.backgroundColor = "#0f172a";
+        flexAvatar.src = await resolveSafeAvatarSrc(rawAvatarSrc);
     }
     if (flexUsername) {
         flexUsername.innerText = currentUserProfile.username || "Trader";
@@ -265,20 +294,9 @@ window.generateFlexCard = function() {
             height: 1080,
             windowWidth: 1080,
             windowHeight: 1080,
-            backgroundColor: '#090d16',
+            backgroundColor: null,
             useCORS: true,
-            logging: false,
-            onclone: (clonedDoc) => {
-                const clonedCard = clonedDoc.getElementById('capture-flex-card');
-                if (!clonedCard) return;
-
-                clonedCard.style.backgroundImage = 'linear-gradient(135deg, #090d16 0%, #111827 55%, #0f172a 100%)';
-                clonedCard.style.backgroundColor = '#090d16';
-
-                clonedCard.querySelectorAll('div.rounded-full').forEach((el) => {
-                    el.style.display = 'none';
-                });
-            }
+            logging: false
         }).then((canvas) => {
             resetContainer();
 
@@ -291,7 +309,7 @@ window.generateFlexCard = function() {
             resetContainer();
             window.showToast?.("Flex card failed.", "error");
         });
-    }, 300);
+    }, 350);
 };
 
 window.downloadExcel = function() {
