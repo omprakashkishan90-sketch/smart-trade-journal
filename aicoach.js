@@ -1,3 +1,6 @@
+import { db } from './firebase-config.js';
+import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODELS = [
     "llama-3.1-8b-instant",
@@ -38,7 +41,29 @@ function isCasualGreeting(text) {
     return /^(hi|hello|hey|yo|sup|gm|gn|ping|test|aris|aris 2\.1)[!.?]*$/.test(cleaned);
 }
 
-function buildVaultContext(username) {
+async function fetchReadOnlyDailyNotes(userEmail, activeAccountId) {
+    if (!userEmail || userEmail === "guest" || !db) return [];
+    const notes = [];
+    try {
+        const snap = await getDocs(
+            query(collection(db, "daily_notes"), where("userEmail", "==", userEmail))
+        );
+        snap.forEach((d) => {
+            const data = d.data() || {};
+            if (data.note && (!data.accountId || data.accountId === activeAccountId)) {
+                notes.push({
+                    date: data.date || "",
+                    note: String(data.note).trim()
+                });
+            }
+        });
+    } catch {
+        // Read-only skip if Firestore rules block reads
+    }
+    return notes.sort((a, b) => a.date.localeCompare(b.date)).slice(-10);
+}
+
+async function buildVaultContext(username) {
     const currentEq = document.getElementById("dash-equity")?.innerText || "$0.00";
     const winR = document.getElementById("dash-winrate-text")?.innerText || "0%";
     const totalT = document.getElementById("dash-totaltrades")?.innerText || "0";
@@ -47,6 +72,8 @@ function buildVaultContext(username) {
     const trades = typeof window.getTradesCache === "function" ? window.getTradesCache() : [];
     const strategies = typeof window.getStrategiesCache === "function" ? window.getStrategiesCache() : [];
     const userEmail = typeof window.getCurrentUser === "function" ? window.getCurrentUser() : "guest";
+    const profile = typeof window.getUserProfile === "function" ? window.getUserProfile() : {};
+    const activeAccountId = profile?.activeAccountId || "main";
 
     let mistakes = [];
     try {
@@ -56,6 +83,8 @@ function buildVaultContext(username) {
     } catch {
         // Ignore storage parse error
     }
+
+    const dailyNotes = await fetchReadOnlyDailyNotes(userEmail, activeAccountId);
 
     let netPl = 0;
     const emotionStats = {};
@@ -71,14 +100,29 @@ function buildVaultContext(username) {
     });
 
     const recentTrades = [...trades]
-        .slice(-8)
+        .slice(-10)
         .reverse()
         .map((t) => `${t.date || "-"} | ${t.asset || "XAUUSD"} | ${String(t.direction || "buy").toUpperCase()} | $${parseFloat(t.amount || 0).toFixed(2)} | ${t.emotion || "Neutral"}`)
         .join("; ");
 
-    const stratList = strategies.map((s) => s.name).filter(Boolean).join(", ") || "Price Action / 15m zones";
+    const recentMistakes = mistakes
+        .slice(0, 6)
+        .map((m) => `${m.date || "-"} [${m.type || "Mistake"}]: ${m.note || ""}`)
+        .join("; ");
 
-    return `Trader: ${username} | Equity: ${currentEq} | NetPL: $${netPl.toFixed(2)} | WinRate: ${winR} | Trades: ${totalT} | Pips: ${totalPips} | Mistakes: ${mistakes.length} | Strategies: ${stratList} | Emotions: ${JSON.stringify(emotionStats)} | StratPL: ${JSON.stringify(stratStats)} | Recent: ${recentTrades || "none"}`;
+    const recentNotes = dailyNotes
+        .map((n) => `${n.date}: ${n.note}`)
+        .join(" | ");
+
+    const stratList = strategies
+        .map((s) => {
+            const ruleCount = Array.isArray(s.rules) ? s.rules.length : 0;
+            return `${s.name}(${ruleCount} rules)`;
+        })
+        .filter(Boolean)
+        .join(", ") || "Price Action / 15m zones";
+
+    return `Trader: ${username} | Account: ${activeAccountId} | Equity: ${currentEq} | NetPL: $${netPl.toFixed(2)} | WinRate: ${winR} | Trades: ${totalT} | Pips: ${totalPips} | Strategies: ${stratList} | Emotions: ${JSON.stringify(emotionStats)} | StratPL: ${JSON.stringify(stratStats)} | RecentTrades: ${recentTrades || "none"} | Mistakes(${mistakes.length}): ${recentMistakes || "none"} | DailyNotes(${dailyNotes.length}): ${recentNotes || "none"}`;
 }
 
 function cleanReplyText(raw) {
@@ -197,7 +241,7 @@ window.sendAiMessage = async function() {
     chatBox.appendChild(thinkingWrap);
     chatBox.scrollTop = chatBox.scrollHeight;
 
-    const vaultContext = buildVaultContext(currentUserProfile.username || "Arjun");
+    const vaultContext = await buildVaultContext(currentUserProfile.username || "Arjun");
     const casual = isCasualGreeting(userText);
 
     const systemPrompt = casual
