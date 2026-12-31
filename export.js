@@ -140,25 +140,29 @@ window.downloadReportImage = function() {
 
     if (closeBtn) closeBtn.style.display = 'none';
     if (btnRow) btnRow.style.display = 'none';
-    if (rulesBox) rulesBox.style.display = 'none';
 
-    window.showToast("Capturing ticket... 📸");
+    window.showToast?.("Capturing ticket... 📸");
 
-    const originalWidth = reportEl.style.width;
-    const originalMaxWidth = reportEl.style.maxWidth;
-    const originalMargin = reportEl.style.margin;
-    const originalPadding = reportEl.style.padding;
+    const prev = {
+        width: reportEl.style.width,
+        maxWidth: reportEl.style.maxWidth,
+        margin: reportEl.style.margin,
+        padding: reportEl.style.padding,
+        borderRadius: reportEl.style.borderRadius
+    };
 
-    reportEl.style.width = '650px';
-    reportEl.style.maxWidth = '650px';
+    reportEl.style.width = '680px';
+    reportEl.style.maxWidth = '680px';
     reportEl.style.margin = '0 auto';
-    reportEl.style.padding = '28px';
+    reportEl.style.padding = '32px';
+    reportEl.style.borderRadius = '28px';
 
     const restoreReportUi = () => {
-        reportEl.style.width = originalWidth;
-        reportEl.style.maxWidth = originalMaxWidth;
-        reportEl.style.margin = originalMargin;
-        reportEl.style.padding = originalPadding;
+        reportEl.style.width = prev.width;
+        reportEl.style.maxWidth = prev.maxWidth;
+        reportEl.style.margin = prev.margin;
+        reportEl.style.padding = prev.padding;
+        reportEl.style.borderRadius = prev.borderRadius;
 
         if (closeBtn) closeBtn.style.display = 'flex';
         if (btnRow) btnRow.style.display = 'flex';
@@ -170,7 +174,13 @@ window.downloadReportImage = function() {
             scale: 2,
             backgroundColor: document.documentElement.classList.contains('dark') ? '#1f2937' : '#ffffff',
             useCORS: true,
+            logging: false,
             onclone: (clonedDoc) => {
+                const clonedReport = clonedDoc.getElementById('capture-trade-report');
+                if (clonedReport) {
+                    clonedReport.style.boxShadow = 'none';
+                    clonedReport.style.margin = '0';
+                }
                 const clonedRulesList = clonedDoc.getElementById('rep-rules-list');
                 const clonedRulesBox = clonedRulesList
                     ? clonedRulesList.closest('div.rounded-2xl') || clonedRulesList.parentElement
@@ -186,11 +196,12 @@ window.downloadReportImage = function() {
             link.download = `Vault_Ticket_${new Date().getTime()}.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
+            window.showToast?.("Ticket Downloaded! ✅");
         }).catch(() => {
             restoreReportUi();
-            window.showToast("Capture failed.", "error");
+            window.showToast?.("Capture failed.", "error");
         });
-    }, 120);
+    }, 140);
 };
 
 window.generateFlexCard = function() {
@@ -207,23 +218,31 @@ window.generateFlexCard = function() {
     const flexStrategy = document.getElementById('flex-strategy');
 
     if (flexAvatar) {
+        flexAvatar.crossOrigin = "anonymous";
         flexAvatar.src = currentUserProfile.pfp || "https://api.dicebear.com/7.x/avataaars/svg?seed=trader";
     }
     if (flexUsername) {
         flexUsername.innerText = currentUserProfile.username || "Trader";
     }
     if (flexStrategy) {
-        flexStrategy.classList.remove('text-4xl', 'truncate', 'max-w-[300px]');
-        flexStrategy.classList.add('text-2xl', 'leading-snug', 'break-words', 'max-w-[340px]');
+        flexStrategy.classList.remove('text-4xl', 'truncate', 'max-w-[300px]', 'max-w-[340px]');
+        flexStrategy.classList.add('text-3xl', 'leading-snug', 'break-words', 'max-w-[420px]');
     }
 
-    window.showToast("Generating Aesthetic Flex Card... 🌟");
+    window.showToast?.("Generating Aesthetic Flex Card... 🌟");
 
     container.style.position = 'fixed';
     container.style.top = '0';
     container.style.left = '0';
     container.style.zIndex = '9999';
     container.style.opacity = '1';
+
+    const resetContainer = () => {
+        container.style.top = '-9999px';
+        container.style.left = '-9999px';
+        container.style.zIndex = '-1';
+        container.style.opacity = '0';
+    };
 
     setTimeout(() => {
         html2canvas(flexCard, {
@@ -232,25 +251,29 @@ window.generateFlexCard = function() {
             height: 1080,
             windowWidth: 1080,
             windowHeight: 1080,
-            backgroundColor: null,
-            useCORS: true
+            backgroundColor: '#090d16',
+            useCORS: true,
+            logging: false,
+            onclone: (clonedDoc) => {
+                const clonedCard = clonedDoc.getElementById('capture-flex-card');
+                if (!clonedCard) return;
+                clonedCard.querySelectorAll('.blur-\\[150px\\], .mix-blend-screen').forEach((el) => {
+                    el.style.filter = 'none';
+                    el.style.mixBlendMode = 'normal';
+                    el.style.opacity = '0.12';
+                });
+            }
         }).then((canvas) => {
-            container.style.top = '-9999px';
-            container.style.left = '-9999px';
-            container.style.zIndex = '-1';
-            container.style.opacity = '0';
+            resetContainer();
 
             const link = document.createElement('a');
             link.download = `Vault_Flex_${new Date().getTime()}.png`;
             link.href = canvas.toDataURL('image/png');
             link.click();
-            window.showToast("Flex Card Downloaded! 📸");
+            window.showToast?.("Flex Card Downloaded! 📸");
         }).catch(() => {
-            container.style.top = '-9999px';
-            container.style.left = '-9999px';
-            container.style.zIndex = '-1';
-            container.style.opacity = '0';
-            window.showToast("Flex card failed.", "error");
+            resetContainer();
+            window.showToast?.("Flex card failed.", "error");
         });
     }, 300);
 };
