@@ -461,22 +461,27 @@ window.exportNotesBookPdf = async function() {
     const user = typeof window.getCurrentUser === 'function' ? window.getCurrentUser() : '';
     const profile = typeof window.getUserProfile === 'function' ? window.getUserProfile() : {};
     const traderName = (profile?.username || "Fx_arjun").toUpperCase();
+    const activeAccountId = profile?.activeAccountId || "main";
 
     const notesMap = new Map();
     try {
         if (db && user) {
             const snap = await getDocs(
-                query(collection(db, "dailyNotes"), where("userEmail", "==", user))
+                query(collection(db, "daily_notes"), where("userEmail", "==", user))
             );
             snap.forEach((d) => {
                 const data = d.data() || {};
-                const text = String(data.note || data.text || data.content || "").trim();
-                const dateKey = data.date || d.id;
-                if (dateKey && text) notesMap.set(dateKey, text);
+                const noteText = String(data.note || data.text || data.content || "").trim();
+                const dateKey = data.date || "";
+                if (dateKey && noteText && (!data.accountId || data.accountId === activeAccountId)) {
+                    notesMap.set(dateKey, noteText);
+                }
             });
         }
-    } catch {
-        // Read-only skip if rules or collection names differ
+    } catch (e) {
+        console.error("Notes Book Firestore read error:", e);
+        window.showToast?.("Notes read error: " + e.message, "error");
+        return;
     }
 
     for (let i = 0; i < localStorage.length; i++) {
