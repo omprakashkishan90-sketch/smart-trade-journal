@@ -1,3 +1,6 @@
+import { db } from './firebase-config.js';
+import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
 const WEB3FORMS_KEY = "8e21fed3-cf5f-4858-a3ef-cdcf9fe34c96";
 
 window.openLightbox = function(imageSrc) {
@@ -432,6 +435,21 @@ window.sendWeeklyReportEmail = async function() {
     }
 };
 
+function extractNoteTextFromStorageValue(raw) {
+    if (!raw) return "";
+    const trimmed = String(raw).trim();
+    if (!trimmed) return "";
+    if (trimmed.startsWith("{")) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            return String(parsed.note || parsed.text || parsed.content || "").trim();
+        } catch {
+            return trimmed;
+        }
+    }
+    return trimmed;
+}
+
 // 100% Read-Only Book-Style Daily Notes PDF (A5, Month-wise Chapters)
 window.exportNotesBookPdf = async function() {
     const { jsPDF } = window.jspdf || {};
@@ -446,14 +464,15 @@ window.exportNotesBookPdf = async function() {
 
     const notesMap = new Map();
     try {
-        if (window.db && window.collection && window.getDocs && user) {
-            const snap = await window.getDocs(
-                window.query(window.collection(window.db, "dailyNotes"), window.where("userEmail", "==", user))
+        if (db && user) {
+            const snap = await getDocs(
+                query(collection(db, "dailyNotes"), where("userEmail", "==", user))
             );
             snap.forEach((d) => {
                 const data = d.data() || {};
-                const text = (data.note || data.text || data.content || "").trim();
-                if (data.date && text) notesMap.set(data.date, text);
+                const text = String(data.note || data.text || data.content || "").trim();
+                const dateKey = data.date || d.id;
+                if (dateKey && text) notesMap.set(dateKey, text);
             });
         }
     } catch {
@@ -464,9 +483,9 @@ window.exportNotesBookPdf = async function() {
         const k = localStorage.key(i);
         if (!k) continue;
         if (k.startsWith("tv_note_") || k.startsWith("dailyNote")) {
-            const datePart = k.replace("tv_note_", "").replace("dailyNote_", "");
-            const val = (localStorage.getItem(k) || "").trim();
-            if (val && !notesMap.has(datePart)) notesMap.set(datePart, val);
+            const datePart = k.replace(/^tv_note_/, "").replace(/^dailyNote_?/, "");
+            const val = extractNoteTextFromStorageValue(localStorage.getItem(k));
+            if (datePart && val && !notesMap.has(datePart)) notesMap.set(datePart, val);
         }
     }
 
