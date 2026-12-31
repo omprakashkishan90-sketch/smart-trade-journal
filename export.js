@@ -431,3 +431,154 @@ window.sendWeeklyReportEmail = async function() {
         window.showToast("Network error: " + e.message, "error");
     }
 };
+
+// 100% Read-Only Book-Style Daily Notes PDF (A5, Month-wise Chapters)
+window.exportNotesBookPdf = async function() {
+    const { jsPDF } = window.jspdf || {};
+    if (!jsPDF) {
+        window.showToast?.("jsPDF library load nahi hui!", "error");
+        return;
+    }
+
+    const user = typeof window.getCurrentUser === 'function' ? window.getCurrentUser() : '';
+    const profile = typeof window.getUserProfile === 'function' ? window.getUserProfile() : {};
+    const traderName = (profile?.username || "Fx_arjun").toUpperCase();
+
+    const notesMap = new Map();
+    try {
+        if (window.db && window.collection && window.getDocs && user) {
+            const snap = await window.getDocs(
+                window.query(window.collection(window.db, "dailyNotes"), window.where("userEmail", "==", user))
+            );
+            snap.forEach((d) => {
+                const data = d.data() || {};
+                const text = (data.note || data.text || data.content || "").trim();
+                if (data.date && text) notesMap.set(data.date, text);
+            });
+        }
+    } catch {
+        // Read-only skip if rules or collection names differ
+    }
+
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith("tv_note_") || k.startsWith("dailyNote")) {
+            const datePart = k.replace("tv_note_", "").replace("dailyNote_", "");
+            const val = (localStorage.getItem(k) || "").trim();
+            if (val && !notesMap.has(datePart)) notesMap.set(datePart, val);
+        }
+    }
+
+    const entries = Array.from(notesMap.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([date, text]) => ({ date, text }));
+
+    if (entries.length === 0) {
+        window.showToast?.("Export karne ke liye koi daily notes nahi mile!", "error");
+        return;
+    }
+
+    const chapters = {};
+    entries.forEach((e) => {
+        const dt = new Date(e.date);
+        const label = Number.isNaN(dt.getTime())
+            ? "General Notes"
+            : dt.toLocaleString("en-IN", { month: "long", year: "numeric" });
+        if (!chapters[label]) chapters[label] = [];
+        chapters[label].push(e);
+    });
+
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a5" });
+    const pageW = 148;
+    const pageH = 210;
+    const marginL = 16;
+    const marginR = 14;
+    const contentW = pageW - marginL - marginR;
+
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, pageW, pageH, "F");
+
+    doc.setDrawColor(212, 175, 55);
+    doc.setLineWidth(0.6);
+    doc.rect(10, 10, pageW - 20, pageH - 20);
+
+    doc.setTextColor(212, 175, 55);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(22);
+    doc.text("TRADE VAULT PRO", pageW / 2, 68, { align: "center" });
+
+    doc.setTextColor(226, 232, 240);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.text("THE PRIVATE TRADING NOTES & JOURNAL", pageW / 2, 78, { align: "center" });
+
+    doc.setTextColor(212, 175, 55);
+    doc.setFontSize(10);
+    doc.text(`${traderName}  •  MASTER VAULT EDITION`, pageW / 2, 90, { align: "center" });
+
+    const firstDate = entries[0].date;
+    const lastDate = entries[entries.length - 1].date;
+    doc.setTextColor(148, 163, 184);
+    doc.setFontSize(8.5);
+    doc.text(`${firstDate}  to  ${lastDate}`, pageW / 2, 176, { align: "center" });
+    doc.text(`Total Entries: ${entries.length}`, pageW / 2, 183, { align: "center" });
+
+    const chapterNames = Object.keys(chapters);
+    const drawPageChrome = (chapterTitle) => {
+        doc.setFillColor(250, 248, 242);
+        doc.rect(0, 0, pageW, pageH, "F");
+        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.text(chapterTitle.toUpperCase(), marginL, 12);
+        doc.setDrawColor(203, 213, 225);
+        doc.setLineWidth(0.25);
+        doc.line(marginL, 14, pageW - marginR, 14);
+    };
+
+    chapterNames.forEach((chapterTitle, cIdx) => {
+        doc.addPage();
+        drawPageChrome(`Chapter ${cIdx + 1}: ${chapterTitle}`);
+        let y = 24;
+
+        chapters[chapterTitle].forEach((entry) => {
+            const lines = doc.splitTextToSize(entry.text, contentW);
+            const blockH = 12 + lines.length * 5.2;
+
+            if (y + blockH > pageH - 18) {
+                doc.addPage();
+                drawPageChrome(`Chapter ${cIdx + 1}: ${chapterTitle}`);
+                y = 24;
+            }
+
+            doc.setTextColor(15, 23, 42);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(10.5);
+            doc.text(entry.date, marginL, y);
+            y += 5.5;
+
+            doc.setTextColor(51, 65, 85);
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(9.5);
+            doc.text(lines, marginL, y);
+            y += lines.length * 5.2 + 4;
+
+            doc.setDrawColor(226, 232, 240);
+            doc.line(marginL, y, pageW - marginR, y);
+            y += 7;
+        });
+    });
+
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let p = 2; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setTextColor(148, 163, 184);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        doc.text(`Page ${p - 1} of ${totalPages - 1}`, pageW - marginR, pageH - 9, { align: "right" });
+    }
+
+    doc.save(`Trade_Vault_Notes_Book_${new Date().toISOString().slice(0, 10)}.pdf`);
+    window.showToast?.("Book-Style Notes PDF exported!");
+};
