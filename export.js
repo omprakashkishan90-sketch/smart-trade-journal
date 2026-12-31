@@ -196,15 +196,27 @@ window.downloadReportImage = function() {
                 assetEl.parentElement.style.display = 'block';
             }
 
+            // Aspect-ratio lock: no stretch on Chart & RR images
             ['rep-chart-img', 'rep-rr-img'].forEach((imgId) => {
                 const img = clonedDoc.getElementById(imgId);
-                if (img && !img.classList.contains('hidden')) {
-                    img.style.position = 'static';
-                    img.style.width = '100%';
-                    img.style.height = '100%';
-                    img.style.objectFit = 'contain';
-                    img.style.display = 'block';
+                if (!img || img.classList.contains('hidden')) return;
+                const wrap = img.parentElement;
+                if (wrap) {
+                    wrap.style.display = 'flex';
+                    wrap.style.alignItems = 'center';
+                    wrap.style.justifyContent = 'center';
+                    wrap.style.height = '230px';
+                    wrap.style.padding = '8px';
+                    wrap.style.overflow = 'hidden';
                 }
+                img.classList.remove('w-full', 'h-full', 'absolute', 'inset-0', 'object-contain');
+                img.style.position = 'relative';
+                img.style.width = 'auto';
+                img.style.height = 'auto';
+                img.style.maxWidth = '100%';
+                img.style.maxHeight = '100%';
+                img.style.objectFit = 'contain';
+                img.style.display = 'block';
             });
         }
     }).then((canvas) => {
@@ -218,22 +230,48 @@ window.downloadReportImage = function() {
     });
 };
 
-async function resolveSafeAvatarSrc(rawSrc) {
+async function buildCroppedSquareAvatar(rawSrc, size = 192) {
     const fallback = "https://api.dicebear.com/7.x/avataaars/svg?seed=trader";
-    const src = (rawSrc || "").trim();
-    if (!src) return fallback;
-    if (src.startsWith("data:image/")) return src;
+    const src = (rawSrc || "").trim() || fallback;
+
+    const loadImg = (url, useCors) => new Promise((resolve, reject) => {
+        const img = new Image();
+        if (useCors) img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+    });
 
     try {
-        const res = await fetch(src, { mode: "cors" });
-        if (!res.ok) return src;
-        const blob = await res.blob();
-        return await new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : src);
-            reader.onerror = () => resolve(src);
-            reader.readAsDataURL(blob);
-        });
+        let dataUrl = src;
+        if (!src.startsWith("data:image/")) {
+            const res = await fetch(src, { mode: "cors" });
+            if (res.ok) {
+                const blob = await res.blob();
+                dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                });
+            }
+        }
+
+        const img = await loadImg(dataUrl, true);
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return src;
+
+        const sw = img.naturalWidth || img.width || size;
+        const sh = img.naturalHeight || img.height || size;
+        const side = Math.min(sw, sh);
+        const sx = (sw - side) / 2;
+        const sy = (sh - side) / 2;
+
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        return canvas.toDataURL("image/png");
     } catch {
         return src;
     }
@@ -256,13 +294,19 @@ window.generateFlexCard = async function() {
     const flexStrategy = document.getElementById('flex-strategy');
 
     if (flexAvatar) {
+        const croppedSrc = await buildCroppedSquareAvatar(rawAvatarSrc, 192);
         flexAvatar.crossOrigin = "anonymous";
+        flexAvatar.classList.add("shrink-0");
         flexAvatar.style.width = "96px";
         flexAvatar.style.height = "96px";
+        flexAvatar.style.minWidth = "96px";
+        flexAvatar.style.minHeight = "96px";
+        flexAvatar.style.maxWidth = "96px";
+        flexAvatar.style.maxHeight = "96px";
         flexAvatar.style.objectFit = "cover";
         flexAvatar.style.objectPosition = "center";
-        flexAvatar.style.backgroundColor = "#0f172a";
-        flexAvatar.src = await resolveSafeAvatarSrc(rawAvatarSrc);
+        flexAvatar.style.borderRadius = "9999px";
+        flexAvatar.src = croppedSrc;
     }
     if (flexUsername) {
         flexUsername.innerText = currentUserProfile.username || "Trader";
