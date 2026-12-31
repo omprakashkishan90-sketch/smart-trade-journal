@@ -133,75 +133,88 @@ window.downloadReportImage = function() {
     const reportEl = document.getElementById('capture-trade-report');
     if (!reportEl) return;
 
-    const closeBtn = document.getElementById('close-report-btn');
-    const btnRow = document.getElementById('report-action-buttons');
-    const rulesList = document.getElementById('rep-rules-list');
-    const rulesBox = rulesList ? rulesList.closest('div.rounded-2xl') || rulesList.parentElement : null;
-
-    if (closeBtn) closeBtn.style.display = 'none';
-    if (btnRow) btnRow.style.display = 'none';
-
     window.showToast?.("Capturing ticket... 📸");
 
-    const prev = {
-        width: reportEl.style.width,
-        maxWidth: reportEl.style.maxWidth,
-        margin: reportEl.style.margin,
-        padding: reportEl.style.padding,
-        borderRadius: reportEl.style.borderRadius
-    };
+    const isDark = document.documentElement.classList.contains('dark');
 
-    reportEl.style.width = '680px';
-    reportEl.style.maxWidth = '680px';
-    reportEl.style.margin = '0 auto';
-    reportEl.style.padding = '32px';
-    reportEl.style.borderRadius = '28px';
+    html2canvas(reportEl, {
+        scale: 2,
+        width: 720,
+        windowWidth: 1200,
+        backgroundColor: null,
+        useCORS: true,
+        logging: false,
+        onclone: (clonedDoc) => {
+            const clonedReport = clonedDoc.getElementById('capture-trade-report');
+            if (!clonedReport) return;
 
-    const restoreReportUi = () => {
-        reportEl.style.width = prev.width;
-        reportEl.style.maxWidth = prev.maxWidth;
-        reportEl.style.margin = prev.margin;
-        reportEl.style.padding = prev.padding;
-        reportEl.style.borderRadius = prev.borderRadius;
+            const stage = clonedDoc.createElement('div');
+            stage.style.width = '720px';
+            stage.style.padding = '16px';
+            stage.style.background = 'transparent';
+            stage.style.boxSizing = 'border-box';
 
-        if (closeBtn) closeBtn.style.display = 'flex';
-        if (btnRow) btnRow.style.display = 'flex';
-        if (rulesBox) rulesBox.style.display = '';
-    };
+            clonedReport.parentNode.insertBefore(stage, clonedReport);
+            stage.appendChild(clonedReport);
 
-    setTimeout(() => {
-        html2canvas(reportEl, {
-            scale: 2,
-            backgroundColor: document.documentElement.classList.contains('dark') ? '#1f2937' : '#ffffff',
-            useCORS: true,
-            logging: false,
-            onclone: (clonedDoc) => {
-                const clonedReport = clonedDoc.getElementById('capture-trade-report');
-                if (clonedReport) {
-                    clonedReport.style.boxShadow = 'none';
-                    clonedReport.style.margin = '0';
-                }
-                const clonedRulesList = clonedDoc.getElementById('rep-rules-list');
-                const clonedRulesBox = clonedRulesList
-                    ? clonedRulesList.closest('div.rounded-2xl') || clonedRulesList.parentElement
-                    : null;
-                if (clonedRulesBox) {
-                    clonedRulesBox.style.display = 'none';
-                }
+            clonedReport.style.width = '100%';
+            clonedReport.style.maxWidth = '100%';
+            clonedReport.style.margin = '0';
+            clonedReport.style.padding = '28px';
+            clonedReport.style.borderRadius = '28px';
+            clonedReport.style.boxShadow = 'none';
+            clonedReport.style.backgroundColor = isDark ? '#1f2937' : '#ffffff';
+
+            const closeBtn = clonedDoc.getElementById('close-report-btn');
+            if (closeBtn) closeBtn.style.display = 'none';
+
+            const btnRow = clonedDoc.getElementById('report-action-buttons');
+            if (btnRow) btnRow.style.display = 'none';
+
+            const rulesList = clonedDoc.getElementById('rep-rules-list');
+            const rulesBox = rulesList
+                ? rulesList.closest('div.rounded-2xl') || rulesList.parentElement
+                : null;
+            if (rulesBox) rulesBox.style.display = 'none';
+
+            const stratEl = clonedDoc.getElementById('rep-strat');
+            if (stratEl) {
+                stratEl.classList.remove('truncate');
+                stratEl.style.whiteSpace = 'normal';
+                stratEl.style.overflow = 'visible';
+                stratEl.style.lineHeight = '1.3';
+                stratEl.style.display = 'block';
             }
-        }).then((canvas) => {
-            restoreReportUi();
 
-            const link = document.createElement('a');
-            link.download = `Vault_Ticket_${new Date().getTime()}.png`;
-            link.href = canvas.toDataURL('image/png');
-            link.click();
-            window.showToast?.("Ticket Downloaded! ✅");
-        }).catch(() => {
-            restoreReportUi();
-            window.showToast?.("Capture failed.", "error");
-        });
-    }, 140);
+            const assetEl = clonedDoc.getElementById('rep-asset');
+            if (assetEl && assetEl.parentElement) {
+                assetEl.parentElement.classList.remove('truncate');
+                assetEl.parentElement.style.whiteSpace = 'normal';
+                assetEl.parentElement.style.overflow = 'visible';
+                assetEl.parentElement.style.lineHeight = '1.3';
+                assetEl.parentElement.style.display = 'block';
+            }
+
+            ['rep-chart-img', 'rep-rr-img'].forEach((imgId) => {
+                const img = clonedDoc.getElementById(imgId);
+                if (img && !img.classList.contains('hidden')) {
+                    img.style.position = 'static';
+                    img.style.width = '100%';
+                    img.style.height = '100%';
+                    img.style.objectFit = 'contain';
+                    img.style.display = 'block';
+                }
+            });
+        }
+    }).then((canvas) => {
+        const link = document.createElement('a');
+        link.download = `Vault_Ticket_${new Date().getTime()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        window.showToast?.("Ticket Downloaded! ✅");
+    }).catch(() => {
+        window.showToast?.("Capture failed.", "error");
+    });
 };
 
 window.generateFlexCard = function() {
